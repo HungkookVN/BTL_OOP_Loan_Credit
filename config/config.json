@@ -1,0 +1,26 @@
+{
+  "data_dir": "data",
+  "files": {
+    "employees": "employees.json",
+    "customers": "customers.json",
+    "applications": "applications.json",
+    "loans": "loans.json"
+  },
+  "origination": {
+    "min_age": 18,
+    "max_age": 65,
+    "max_dti": "0.60",
+    "ltv": {
+      "real_estate": "0.70",
+      "vehicle": "0.50",
+      "savings_deposit": "0.90"
+    },
+    "vehicle_depreciation_per_year": "0.10",
+    "grade_c_limit_ratio": "0.50"
+  },
+  "servicing": {
+    "penalty_rate_multiplier": "1.50",
+    "bad_debt_days": 90,
+    "days_per_year": 365
+  }
+}
