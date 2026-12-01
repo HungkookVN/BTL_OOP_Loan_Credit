@@ -1,9 +1,10 @@
 """Lớp Nhân viên - dùng chung cho cả 2 phân hệ"""
 
 from app.domain.common.enums import Role
+from app.repositories.base import ISerializable
 
 
-class Employee:
+class Employee(ISerializable):
     """Nhân viên ngân hàng; quyền thao tác phụ thuộc vai trò"""
 
     # Bảng quyền - thuộc tính cấp lớp (dùng chung cho mọi nhân viên)
@@ -23,6 +24,11 @@ class Employee:
     @property
     def employee_id(self) -> str:
         """Mã nhân viên, dạng NVxxxx."""
+        return self.__employee_id
+
+    @property
+    def entity_id(self) -> str:
+        """Mã định danh theo hợp đồng ISerializable – chính là mã nhân viên."""
         return self.__employee_id
 
     @property
