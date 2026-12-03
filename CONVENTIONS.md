@@ -22,7 +22,7 @@
 
 ---
 
-## 2. Quy tắc phân tầng (quan trọng nhất)
+## 2. Quy tắc phân tầng 
 
 Chiều gọi chỉ đi **một hướng**: `presentation → services → domain`, và `services → repositories`.
 
