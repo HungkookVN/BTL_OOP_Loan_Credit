@@ -1,0 +1,35 @@
+"""Các enum dùng chung cho hệ thống"""
+
+from enum import Enum
+
+
+class Role(Enum):
+    """Vai trò nhân viên."""
+
+    OFFICER = "officer"  # Cán bộ tín dụng
+    MANAGER = "manager"  # Quản lí
+    TELLER = "teller"  # Giao dịch viên
+
+
+class LoanType(Enum):
+    """Loại sản phẩm vay"""
+
+    CONSUMER = "consumer"
+    MORTGAGE = "mortgage"
+
+
+class LoanStatus(Enum):
+    """Trạng thái khoản vay (Phân hệ 2)"""
+
+    ACTIVE = "active"
+    OVERDUE = "overdue"
+    BAD_DEBT = "bad_debt"
+    SETTLED = "settled"
+
+
+class InstallmentStatus(Enum):
+    """Trạng thái một kỳ trả nợ (Phân hệ 2)."""
+
+    UNPAID = "unpaid"
+    PARTIAL = "partial"
+    PAID = "paid"
