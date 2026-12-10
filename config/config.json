@@ -1,10 +1,12 @@
 {
   "data_dir": "data",
   "files": {
+    "collaterals": "collaterals.json",
     "employees": "employees.json",
     "customers": "customers.json",
     "applications": "applications.json",
-    "loans": "loans.json"
+    "loans": "loans.json",
+    "payments": "payments.json"
   },
   "origination": {
     "min_age": 18,
@@ -15,12 +17,26 @@
       "vehicle": "0.50",
       "savings_deposit": "0.90"
     },
+    "annual_rate": {
+        "consumer": "0.14",
+         "mortgage": "0.10"
+                      },
     "vehicle_depreciation_per_year": "0.10",
     "grade_c_limit_ratio": "0.50"
   },
   "servicing": {
     "penalty_rate_multiplier": "1.50",
     "bad_debt_days": 90,
-    "days_per_year": 365
+    "days_per_year": 365,
+    "products": {
+      "consumer": {
+        "annual_rate": "0.14",
+        "max_term_months": 60
+      },
+      "mortgage": {
+        "annual_rate": "0.10",
+        "max_term_months": 240
+      }
+    }
   }
 }
