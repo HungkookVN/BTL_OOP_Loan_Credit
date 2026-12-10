@@ -17,8 +17,8 @@ from app.repositories.json_repository import JsonRepository
 from app.services.origination.application_service import ApplicationService
 from app.services.origination.approval_service import ApprovalService
 from app.services.origination.customer_service import CustomerService
-# from app.domain.servicing.loan import Loan
-# from app.services.servicing.loan_service import LoanService
+from app.domain.servicing.loan import Loan
+from app.services.servicing.loan_service import LoanService
 
 
 def build_services(data_dir: Path) -> dict:
@@ -33,8 +33,8 @@ def build_services(data_dir: Path) -> dict:
     )
     approval_svc = ApprovalService(app_svc, customer_svc, IncomeBasedScorer(), bus)
 
-    # loan_svc = LoanService(app_svc, JsonRepository(data_dir / "loans.json", Loan.from_dict), bus)
-    loan_svc = None
+    loan_svc = LoanService(app_svc, JsonRepository(data_dir / "loans.json", Loan.from_dict), bus)
+   
 
     return {
         "bus": bus,
@@ -46,7 +46,7 @@ def build_services(data_dir: Path) -> dict:
 
 
 def demo_m1() -> None:
-    """Chạy thử trọn luồng M1 trên thư mục tạm (không đụng data/ thật)."""
+    """Chạy thử trọn luồng ."""
     today = date.today()
     officer = Employee("NV0001", "Cán bộ tín dụng", Role.OFFICER)
     manager = Employee("NV0002", "Trưởng phòng", Role.MANAGER)
