@@ -1,6 +1,7 @@
 {
   "data_dir": "data",
   "files": {
+    "collaterals": "collaterals.json",
     "employees": "employees.json",
     "customers": "customers.json",
     "applications": "applications.json",
