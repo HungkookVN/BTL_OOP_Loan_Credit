@@ -5,7 +5,7 @@
     "customers": "customers.json",
     "applications": "applications.json",
     "loans": "loans.json",
-    "collaterals": "collaterals.json"
+    "payments": "payments.json"
   },
   "origination": {
     "min_age": 18,
@@ -26,6 +26,16 @@
   "servicing": {
     "penalty_rate_multiplier": "1.50",
     "bad_debt_days": 90,
-    "days_per_year": 365
+    "days_per_year": 365,
+    "products": {
+      "consumer": {
+        "annual_rate": "0.14",
+        "max_term_months": 60
+      },
+      "mortgage": {
+        "annual_rate": "0.10",
+        "max_term_months": 240
+      }
+    }
   }
 }
