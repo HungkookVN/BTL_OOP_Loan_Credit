@@ -2,6 +2,7 @@
 
 from app.domain.common.enums import Role
 from app.repositories.base import ISerializable
+from app.domain.common.exceptions import PermissionDeniedError
 
 
 class Employee(ISerializable):
@@ -9,7 +10,7 @@ class Employee(ISerializable):
 
     # Bảng quyền - thuộc tính cấp lớp (dùng chung cho mọi nhân viên)
     _PERMISSIONS: dict[Role, set[str]] = {
-        Role.OFFICER: {"create_customer", "create_application", "appraise"},
+        Role.OFFICER: {"create_customer", "create_application", "appraise","create_collateral"},
         Role.MANAGER: {"approve", "reject", "disburse"},
         Role.TELLER: {"view_schedule", "collect_payment", "process_overdue", "settle"},
     }
@@ -45,6 +46,12 @@ class Employee(ISerializable):
         """True nếu vai trò nhân viên được phép thực hiện action."""
         return action in self._PERMISSIONS[self.__role]
 
+    def require(self, action:str) -> None:
+        """Báo PermissionDeniedError nếu nhân viên không có quyền action"""
+
+        if not self.can(action):
+            raise PermissionDeniedError(f"Nhân viên {self.__employee_id} ({self.__role.value}) không có quyền thực hiện '{action}'")
+    
     def to_dict(self) -> dict:
         """Chuyển sang dict để lưu JSON (Role lưu theo .value)."""
         return {
