@@ -76,7 +76,7 @@ class ICreditScorer(ABC):
     @abstractmethod
     def score(
         self, customer: Customer, amount: Decimal, collaterals: list[Collateral], as_of: date
-    ):
+    )-> CreditScore:
         """Chấm điểm khách xin vay 'amount' với các tài sản'collaterals'"""
 
 

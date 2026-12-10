@@ -4,7 +4,8 @@
     "employees": "employees.json",
     "customers": "customers.json",
     "applications": "applications.json",
-    "loans": "loans.json"
+    "loans": "loans.json",
+    "collaterals": "collaterals.json"
   },
   "origination": {
     "min_age": 18,
