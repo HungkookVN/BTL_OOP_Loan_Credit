@@ -84,7 +84,7 @@ def demo_m1() -> None:
             # Duyệt
             hs = approval.approve(manager, app_id, today)
             print(f"[5] Sau duyệt: {hs.status} | hạng {hs.credit_score.grade} "
-                  f"| trả góp/tháng {hs.monthly_payment()}")
+                  f"| trả góp kỳ đầu {hs.monthly_payment()}")
 
             # Giải ngân (Phân hệ 2)
             if loans is None:
