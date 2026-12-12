@@ -14,8 +14,8 @@ class Role(Enum):
 class LoanType(Enum):
     """Loại sản phẩm vay"""
 
-    CONSUMER = "consumer"
-    MORTGAGE = "mortgage"
+    CONSUMER = "consumer" #Vay tiêu dùng không bắt buộc có tài sản đảm bảo
+    MORTGAGE = "mortgage" #Vay thế chấp phải có ít nhất 1 tài sản
 
 
 class LoanStatus(Enum):
