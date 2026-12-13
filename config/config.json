@@ -32,6 +32,10 @@
       "mortgage": {
         "annual_rate": "0.10",
         "max_term_months": 240
+      },
+      "student": {
+        "annual_rate": "0.06",
+        "max_term_months": 120
       }
     }
   }

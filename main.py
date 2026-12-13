@@ -20,7 +20,11 @@ from app.repositories.json_repository import JsonRepository
 from app.services.origination.application_service import ApplicationService
 from app.services.origination.approval_service import ApprovalService
 from app.services.origination.customer_service import CustomerService
+from app.domain.servicing.bullet_method import BulletMethod
 from app.domain.servicing.loan import Loan
+from app.domain.servicing.loan_factory import LoanFactory
+from app.domain.servicing.payment import Payment
+from app.domain.servicing.student_product import StudentLoanProduct
 from app.services.servicing.loan_service import LoanService
 from app.config import data_path
 from app.domain.common.account import Account
@@ -28,7 +32,10 @@ from app.presentation.auth import AuthService
 from app.presentation.manager_menu import ManagerMenu
 from app.presentation.officer_menu import OfficerMenu
 from app.services.listeners import AuditLogger, CustomerNotifier
-from app.domain.common.events import ALL_EVENTS, APPLICATION_APPROVED, APPLICATION_REJECTED, LOAN_DISBURSED
+from app.services.servicing.overdue_service import OverdueService
+from app.services.servicing.payment_service import PaymentService
+from app.presentation.teller_menu import TellerMenu
+
 
 
 def build_services(data_dir: Path) -> dict:
@@ -49,11 +56,23 @@ def build_services(data_dir: Path) -> dict:
     )
     approval_svc = ApprovalService(app_svc, customer_svc, IncomeBasedScorer(), bus)
 
-    loan_svc = LoanService(app_svc, JsonRepository(data_dir / "loans.json", Loan.from_dict), bus)
+
+  
     employee_repo = JsonRepository(data_dir / "employees.json", Employee.from_dict)
     account_repo = JsonRepository(data_dir / "accounts.json", Account.from_dict)
     auth = AuthService(employee_repo, account_repo)
    
+
+    # Phân hệ 2: app_svc được tiêm vào LoanService dưới dạng IApprovedApplicationProvider.
+    # Vay sinh viên (demo mở rộng) chỉ cần đăng ký vào factory, không sửa LoanService.
+    factory = LoanFactory()
+    factory.register(LoanType.STUDENT, StudentLoanProduct, BulletMethod)
+    loan_repo = JsonRepository(data_dir / "loans.json", Loan.from_dict)
+    payment_repo = JsonRepository(data_dir / "payments.json", Payment.from_dict)
+    loan_svc = LoanService(app_svc, loan_repo, bus, factory)
+    payment_svc = PaymentService(loan_repo, payment_repo, bus)
+    overdue_svc = OverdueService(loan_repo, bus)
+
 
     return {
         "bus": bus,
@@ -61,6 +80,8 @@ def build_services(data_dir: Path) -> dict:
         "apps": app_svc,
         "approval": approval_svc,
         "loans": loan_svc,
+        "payments": payment_svc,
+        "overdue": overdue_svc,
         "employees": employee_repo,
         "accounts": account_repo,
         "auth": auth,
@@ -111,6 +132,7 @@ def demo_m1() -> None:
     today = date.today()
     officer = Employee("NV0001", "Cán bộ tín dụng", Role.OFFICER)
     manager = Employee("NV0002", "Trưởng phòng", Role.MANAGER)
+    teller = Employee("NV0003", "Giao dịch viên", Role.TELLER)
 
     with tempfile.TemporaryDirectory() as tmp:
         s = build_services(Path(tmp))
@@ -161,6 +183,13 @@ def demo_m1() -> None:
                       f"tổng phải trả {sch.total_payable}")
                 for ins in sch.installments[:3]:
                     print(f"    Kỳ {ins.no}: {ins.due_date}  gốc {ins.principal}  lãi {ins.interest}")
+
+                # Thu nợ kỳ 1 đúng hạn (UC07)
+                first = sch.get_installment(1)
+                pay = s["payments"].collect(loan.loan_id, first.total_due, first.due_date, teller)
+                print(f"    Thu kỳ 1: {pay.payment_id} – lãi {pay.interest_paid}, "
+                      f"gốc {pay.principal_paid}; dư nợ gốc còn "
+                      f"{s['loans'].find(loan.loan_id).outstanding_principal}")
             print(f"    Hồ sơ {app_id} giờ là: {apps.get_application(app_id).status}")
         except LoanSystemError as e:
             print("Lỗi:", e)
