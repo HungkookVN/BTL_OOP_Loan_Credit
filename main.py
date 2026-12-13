@@ -103,8 +103,8 @@ def menu_for(user: Employee, s: dict):
         return OfficerMenu(user, s["customers"], s["apps"])
     if user.role is Role.MANAGER:
         return ManagerMenu(user, s["approval"], s["apps"], s["loans"])
-    # TODO (Hùng): return TellerMenu(user, ...)
-    print("Menu giao dịch viên đang được hoàn thiện.")
+    if user.role is Role.TELLER:
+        return TellerMenu(user, s["loans"], s["payments"], s["overdue"])
     return None
 
 def main() -> None:
