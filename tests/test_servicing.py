@@ -25,11 +25,13 @@ from app.domain.common.exceptions import (
     PermissionDeniedError,
 )
 from app.domain.common.interfaces import ApprovedApplication, IApprovedApplicationProvider
+from app.domain.servicing.bullet_method import BulletMethod
 from app.domain.servicing.loan import Loan
 from app.domain.servicing.loan_factory import LoanFactory
 from app.domain.servicing.payment import Payment
 from app.domain.servicing.product import ConsumerLoanProduct, MortgageLoanProduct
 from app.domain.servicing.repayment_method import AnnuityMethod, EqualPrincipalMethod
+from app.domain.servicing.student_product import StudentLoanProduct
 from app.repositories.json_repository import JsonRepository
 from app.services.servicing.loan_service import LoanService
 from app.services.servicing.overdue_service import OverdueService
@@ -198,8 +200,9 @@ OFFICER = Employee("NV0001", "Nguyễn Tín Dụng", Role.OFFICER)
 class StubProvider(IApprovedApplicationProvider):
     """Phân hệ 1 giả: giữ trạng thái hồ sơ trong dict, làm đúng hợp đồng của interface."""
 
-    def __init__(self, statuses: dict[str, str]) -> None:
+    def __init__(self, statuses: dict[str, str], loan_type: str = "consumer") -> None:
         self.statuses = dict(statuses)
+        self.loan_type = loan_type
 
     def get_approved(self, app_id: str) -> ApprovedApplication:
         if app_id not in self.statuses:
@@ -209,7 +212,7 @@ class StubProvider(IApprovedApplicationProvider):
                 f"Hồ sơ {app_id} đang ở trạng thái {self.statuses[app_id]}"
             )
         return ApprovedApplication(
-            app_id, "KH0001", LOAN_AMOUNT, TERM_MONTHS, "consumer", ANNUAL_RATE
+            app_id, "KH0001", LOAN_AMOUNT, TERM_MONTHS, self.loan_type, ANNUAL_RATE
         )
 
     def mark_disbursed(self, app_id: str) -> None:
@@ -228,15 +231,21 @@ class EventRecorder(IEventListener):
 class ServicingSystem:
     """Ghép các service của Phân hệ 2 với kho JSON tạm và provider giả, như main.py sẽ làm."""
 
-    def __init__(self, tmp_path, statuses: dict[str, str]) -> None:
-        self.provider = StubProvider(statuses)
+    def __init__(
+        self,
+        tmp_path,
+        statuses: dict[str, str],
+        loan_type: str = "consumer",
+        factory: LoanFactory | None = None,
+    ) -> None:
+        self.provider = StubProvider(statuses, loan_type)
         self.loan_repo = JsonRepository(tmp_path / "loans.json", Loan.from_dict)
         self.payment_repo = JsonRepository(tmp_path / "payments.json", Payment.from_dict)
         self.bus = EventBus()
         self.recorder = EventRecorder()
         for event in (LOAN_DISBURSED, PAYMENT_RECEIVED, LOAN_OVERDUE, LOAN_SETTLED):
             self.bus.subscribe(event, self.recorder)
-        self.loans = LoanService(self.provider, self.loan_repo, self.bus)
+        self.loans = LoanService(self.provider, self.loan_repo, self.bus, factory)
         self.payments = PaymentService(self.loan_repo, self.payment_repo, self.bus)
         self.overdue = OverdueService(self.loan_repo, self.bus)
 
@@ -399,3 +408,38 @@ def test_S05_settle_requires_penalty_paid_then_publishes_loan_settled(tmp_path):
     assert system.event_names()[-1] == LOAN_SETTLED
     with pytest.raises(InvalidStateTransitionError):
         system.payments.collect(loan.loan_id, Decimal("1"), as_of, TELLER)
+
+
+# ===== Demo mở rộng: BulletMethod (Template Method), StudentLoanProduct (Factory Method) =====
+
+
+def test_E01_bullet_method_pays_interest_monthly_and_principal_at_last_installment():
+    schedule = BulletMethod().generate(LOAN_AMOUNT, ANNUAL_RATE, TERM_MONTHS, DISBURSED_ON)
+    first_eleven = schedule.installments[:-1]
+
+    assert schedule.method_name == "bullet"
+    assert all(i.principal == Decimal("0") for i in first_eleven)
+    assert schedule.installments[-1].principal == LOAN_AMOUNT
+    # Dư nợ không giảm nên lãi mọi kỳ bằng nhau: 100.000.000 × 12% / 12 = 1.000.000.
+    assert {i.interest for i in schedule.installments} == {Decimal("1000000")}
+    assert schedule.total_principal == LOAN_AMOUNT
+
+
+def test_E02_student_loan_registered_into_factory_is_disbursed_without_changing_service(
+    tmp_path,
+):
+    with pytest.raises(EntityNotFoundError):  # chưa đăng ký thì factory mặc định không biết
+        LoanFactory().create_product(LoanType.STUDENT)
+
+    factory = LoanFactory()
+    factory.register(LoanType.STUDENT, StudentLoanProduct, BulletMethod)
+    system = ServicingSystem(tmp_path, {"HS0001": "approved"}, "student", factory)
+
+    loan = system.loans.disburse("HS0001", DISBURSED_ON, MANAGER)
+
+    product = factory.create_product("student")
+    assert isinstance(product, StudentLoanProduct) and not product.requires_collateral()
+    assert product.annual_rate == get_decimal("servicing", "products", "student", "annual_rate")
+    assert loan.loan_type == LoanType.STUDENT
+    assert loan.schedule.method_name == BulletMethod.NAME
+    assert system.loans.find(loan.loan_id).to_dict() == loan.to_dict()  # lưu/đọc lại được
