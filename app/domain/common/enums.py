@@ -16,6 +16,7 @@ class LoanType(Enum):
 
     CONSUMER = "consumer" #Vay tiêu dùng không bắt buộc có tài sản đảm bảo
     MORTGAGE = "mortgage" #Vay thế chấp phải có ít nhất 1 tài sản
+    STUDENT = "student"  # Vay sinh viên – Hùng, demo mở rộng Factory Method (StudentLoanProduct)
 
 
 class LoanStatus(Enum):

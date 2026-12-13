@@ -17,10 +17,6 @@
       "vehicle": "0.50",
       "savings_deposit": "0.90"
     },
-    "annual_rate": {
-        "consumer": "0.14",
-         "mortgage": "0.10"
-                      },
     "vehicle_depreciation_per_year": "0.10",
     "grade_c_limit_ratio": "0.50"
   },
@@ -36,6 +32,10 @@
       "mortgage": {
         "annual_rate": "0.10",
         "max_term_months": 240
+      },
+      "student": {
+        "annual_rate": "0.06",
+        "max_term_months": 120
       }
     }
   }
