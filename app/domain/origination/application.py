@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from app.config import get_decimal
+from app.config import get_decimal, get_int
 from app.domain.common.enums import LoanType
 from app.domain.common.exceptions import InsufficientCollateralError, InvalidCustomerError
 from app.domain.origination.application_state import STATE_BY_NAME, ApplicationState, NewState
@@ -32,8 +32,9 @@ class LoanApplication(ISerializable):
             raise ValueError(f"Mã khách hàng phải bắt đầu bằng 'KH': {customer_id}")
         if amount<=0:
             raise ValueError("Số tiền vay phải lớn hơn 0")
-        if not (1<=term_months<=360):
-            raise ValueError("Kỳ hạn phải từ 1 đến 360 tháng")
+        max_term=get_int("servicing","products",loan_type.value,"max_term_months")
+        if not (1<=term_months<=max_term):
+            raise ValueError(f"Kỳ hạn phải từ 1 đến {max_term} tháng cho loại {loan_type.value}")
         if loan_type is LoanType.MORTGAGE and not collaterals:
             raise InsufficientCollateralError("Vay thế chấp phải có ít nhất 1 tài sản đảm bảo")
         for c in collaterals:
@@ -107,7 +108,7 @@ class LoanApplication(ISerializable):
 
     @property
     def annual_rate(self) -> Decimal:
-       return get_decimal("origination", "annual_rate", self.__loan_type.value)
+       return get_decimal("servicing", "products", self.__loan_type.value,"annual_rate")
         
 
     def max_loanable(self, as_of: date) -> Decimal:
@@ -122,17 +123,19 @@ class LoanApplication(ISerializable):
             return      
 
     def monthly_payment(self) -> Decimal:
-        """A = P·r / (1 − (1 + r)^−n), r = lãi năm / 12."""
+        """Tiền phải trả kỳ 1, dùng cho BR04"""
         P=self.__amount
         r=self.annual_rate/12
         n=self.__term_months
-
-        A = P*r / (1 -(1 + r)**-n)
+        if self.__loan_type is LoanType.MORTGAGE:
+            A=P/n+P*r
+        else:
+            A=P*r/(1-(1+r)**-n)
         return A.quantize(Decimal("1"))
         
 
     def dti(self, customer: Customer) -> Decimal:
-        """(trả góp tháng + nợ hiện có) / thu nhập tháng."""
+        """(tiền trả kì 1 + nợ hiện có)/ thu nhập hàng tháng"""
         DTI= (self.monthly_payment() + customer.existing_debt)/ customer.monthly_income
         return DTI
 
