@@ -21,7 +21,8 @@ from app.repositories.json_repository import JsonRepository
 from app.services.origination.application_service import ApplicationService
 from app.services.origination.approval_service import ApprovalService
 from app.services.origination.customer_service import CustomerService
-
+from app.domain.common.events import APPLICATION_APPROVED, IEventListener
+from app.domain.common.exceptions import InvalidStateTransitionError
 TODAY = date(2026, 12, 10)
 
 
@@ -36,9 +37,10 @@ def sys(tmp_path):
         JsonRepository(tmp_path / "applications.json", LoanApplication.from_dict),
         customer_svc,
     )
-    approval_svc = ApprovalService(app_svc, customer_svc, IncomeBasedScorer(), EventBus())
+    bus=EventBus()
+    approval_svc = ApprovalService(app_svc, customer_svc, IncomeBasedScorer(), bus)
     return SimpleNamespace(
-        customers=customer_svc, apps=app_svc, approval=approval_svc,
+        customers=customer_svc, apps=app_svc, approval=approval_svc, bus=bus,
         officer=Employee("NV0001", "Cán bộ", Role.OFFICER),
         manager=Employee("NV0002", "Quản lý", Role.MANAGER),
     )
@@ -122,3 +124,69 @@ def test_H05_nhan_vien_tin_dung_khong_duoc_duyet(sys):
         sys.approval.approve(sys.officer, app_id, TODAY)
 
     assert sys.apps.get_application(app_id).status == "under_review"
+
+def duyet_ho_so(s, khach):
+    """Hàm phụ: lập + thẩm định + duyệt một hồ sơ tiêu dùng 50 tr / 24 tháng, trả về mã."""
+    app_id = lap_ho_so_tieu_dung(s, khach)
+    s.approval.approve(s.manager, app_id, TODAY)
+    return app_id
+
+
+def test_H06_trung_cccd_bao_loi(sys):
+    """Đăng ký 2 khách cùng CCCD → lần 2 bị chặn."""
+    them_khach(sys, "001090000006")
+    with pytest.raises(InvalidCustomerError):
+        them_khach(sys, "001090000006")
+
+
+def test_H07_get_approved_tra_dto_dung_du_lieu(sys):
+    """Hồ sơ đã duyệt → DTO đúng số tiền, kỳ hạn, loại vay (chuỗi), lãi suất."""
+    khach = them_khach(sys, "001090000007")
+    app_id = duyet_ho_so(sys, khach)
+    dto = sys.apps.get_approved(app_id)
+    assert dto.app_id == app_id
+    assert dto.customer_id == khach.customer_id
+    assert dto.amount == Decimal("50000000")
+    assert dto.term_months == 24
+    assert dto.loan_type == "consumer"
+    assert dto.annual_rate == Decimal("0.14")
+
+
+def test_H08_danh_dau_giai_ngan_2_lan_bi_chan(sys):
+    """BR05 phía PH1: mark_disbursed lần 2 → InvalidStateTransitionError; get_approved cũng bị chặn."""
+    app_id = duyet_ho_so(sys, them_khach(sys, "001090000008"))
+    sys.apps.mark_disbursed(app_id)
+    assert sys.apps.get_application(app_id).status == "disbursed"
+    with pytest.raises(InvalidStateTransitionError):
+        sys.apps.mark_disbursed(app_id)
+    with pytest.raises(InvalidStateTransitionError):
+        sys.apps.get_approved(app_id)
+
+
+def test_H09_doc_lai_tu_json_giu_trang_thai_va_diem(sys, tmp_path):
+    """Lưu rồi mở kho mới đọc lại → trạng thái, người duyệt, điểm giữ nguyên."""
+    app_id = duyet_ho_so(sys, them_khach(sys, "001090000009"))
+    goc = sys.apps.get_application(app_id)
+
+    repo2 = JsonRepository(tmp_path / "applications.json", LoanApplication.from_dict)
+    hs = repo2.find(app_id)
+    assert hs.status == "approved"
+    assert hs.decided_by == "NV0002"
+    assert hs.credit_score is not None
+    assert hs.credit_score.score == goc.credit_score.score
+    assert hs.credit_score.grade == goc.credit_score.grade
+
+
+def test_H10_duyet_phat_su_kien_application_approved(sys):
+    """Observer: duyệt xong → listener nhận đúng 1 sự kiện với payload đúng."""
+    class Spy(IEventListener):
+        def __init__(self): self.received = []
+        def on_event(self, event, payload): self.received.append((event, payload))
+    spy = Spy()
+    sys.bus.subscribe(APPLICATION_APPROVED, spy)
+    app_id = duyet_ho_so(sys, them_khach(sys, "001090000010"))
+    assert len(spy.received) == 1
+    event, payload = spy.received[0]
+    assert event == APPLICATION_APPROVED
+    assert payload["app_id"] == app_id
+    assert payload["decided_by"] == "NV0002"
