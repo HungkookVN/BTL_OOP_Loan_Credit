@@ -4,10 +4,13 @@ import tempfile
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from getpass import getpass
 
 from app.domain.common.employee import Employee
 from app.domain.common.enums import LoanType, Role
-from app.domain.common.events import EventBus
+from app.domain.common.events import (
+    ALL_EVENTS, APPLICATION_APPROVED, APPLICATION_REJECTED, LOAN_DISBURSED, EventBus,
+)
 from app.domain.common.exceptions import LoanSystemError
 from app.domain.origination.application import LoanApplication
 from app.domain.origination.collateral import collateral_from_dict
@@ -19,11 +22,24 @@ from app.services.origination.approval_service import ApprovalService
 from app.services.origination.customer_service import CustomerService
 from app.domain.servicing.loan import Loan
 from app.services.servicing.loan_service import LoanService
+from app.config import data_path
+from app.domain.common.account import Account
+from app.presentation.auth import AuthService
+from app.presentation.manager_menu import ManagerMenu
+from app.presentation.officer_menu import OfficerMenu
+from app.services.listeners import AuditLogger, CustomerNotifier
+from app.domain.common.events import ALL_EVENTS, APPLICATION_APPROVED, APPLICATION_REJECTED, LOAN_DISBURSED
 
 
 def build_services(data_dir: Path) -> dict:
     """Lắp toàn bộ service. data_dir: thư mục chứa các file JSON."""
     bus = EventBus()
+    audit = AuditLogger(data_dir / "audit.log")
+    notifier = CustomerNotifier()
+    for ev in ALL_EVENTS:
+        bus.subscribe(ev, audit)                     
+    for ev in (APPLICATION_APPROVED, APPLICATION_REJECTED, LOAN_DISBURSED):
+        bus.subscribe(ev, notifier)                 
     customer_svc = CustomerService(
         JsonRepository(data_dir / "customers.json", customer_from_dict),
         JsonRepository(data_dir / "collaterals.json", collateral_from_dict),
@@ -34,6 +50,9 @@ def build_services(data_dir: Path) -> dict:
     approval_svc = ApprovalService(app_svc, customer_svc, IncomeBasedScorer(), bus)
 
     loan_svc = LoanService(app_svc, JsonRepository(data_dir / "loans.json", Loan.from_dict), bus)
+    employee_repo = JsonRepository(data_dir / "employees.json", Employee.from_dict)
+    account_repo = JsonRepository(data_dir / "accounts.json", Account.from_dict)
+    auth = AuthService(employee_repo, account_repo)
    
 
     return {
@@ -42,8 +61,50 @@ def build_services(data_dir: Path) -> dict:
         "apps": app_svc,
         "approval": approval_svc,
         "loans": loan_svc,
+        "employees": employee_repo,
+        "accounts": account_repo,
+        "auth": auth,
     }
 
+def seed_staff(s: dict) -> None:
+    """Lần chạy đầu: tạo 3 nhân viên + tài khoản mẫu (mật khẩu 123456)."""
+    if s["employees"].find_all():
+        return
+    for emp in [Employee("NV0001", "Nguyễn Văn Tín", Role.OFFICER),
+                Employee("NV0002", "Trần Thị Duyệt", Role.MANAGER),
+                Employee("NV0003", "Lê Văn Thu", Role.TELLER)]:
+        s["employees"].save(emp)
+        s["accounts"].save(Account.create(emp.employee_id, "123456"))
+
+def menu_for(user: Employee, s: dict):
+    """Chọn menu theo vai trò, chỉ đưa vào các service vai trò đó cần."""
+    if user.role is Role.OFFICER:
+        return OfficerMenu(user, s["customers"], s["apps"])
+    if user.role is Role.MANAGER:
+        return ManagerMenu(user, s["approval"], s["apps"], s["loans"])
+    # TODO (Hùng): return TellerMenu(user, ...)
+    print("Menu giao dịch viên đang được hoàn thiện.")
+    return None
+
+def main() -> None:
+    data_dir = data_path("customers").parent        
+    s = build_services(data_dir)
+    seed_staff(s)
+    print("=== HỆ THỐNG QUẢN LÝ KHOẢN VAY & TÍN DỤNG ===")
+    while True:
+        employee_id = input("\nMã nhân viên (bỏ trống để thoát): ").strip()
+        if not employee_id:
+            print("Tạm biệt!")
+            return
+        try:
+            user = s["auth"].login(employee_id, getpass("Mật khẩu: "))
+        except LoanSystemError as e:
+            print(f"[Lỗi] {e}")
+            continue
+        print(f"Xin chào {user.full_name} ({user.role.value})")
+        menu = menu_for(user, s)
+        if menu:
+            menu.run()
 
 def demo_m1() -> None:
     """Chạy thử trọn luồng ."""
@@ -117,4 +178,4 @@ def demo_m1() -> None:
 
 
 if __name__ == "__main__":
-    demo_m1()
+   main()
